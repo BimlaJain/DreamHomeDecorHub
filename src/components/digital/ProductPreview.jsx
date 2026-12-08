@@ -1,0 +1,37 @@
+
+export default function ProductPreview({ product }) {
+    return (
+        <section
+            id="preview"
+            className="py-24 px-6 text-center scroll-mt-10"
+        >
+            <p className="text-[10px] uppercase tracking-[0.3em] text-[#998675] mb-4">
+                Explore the collection
+            </p>
+
+            <h2 className="font-serif text-4xl md:text-5xl mb-5">
+                A closer look
+            </h2>
+
+            <p className="text-sm text-[#82786D] max-w-lg mx-auto leading-7 mb-14">
+                Take a look inside and discover all the little details
+                thoughtfully created for you.
+            </p>
+
+            <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+                {product.gallery.map((image, index) => (
+                    <div
+                        key={image}
+                        className="bg-[#EEE8DF] p-5 aspect-[4/5] flex items-center justify-center"
+                    >
+                        <img
+                            src={image}
+                            alt={`${product.title} preview ${index + 1}`}
+                            className="w-full h-full object-contain"
+                        />
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
+}
