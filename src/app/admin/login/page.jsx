@@ -62,20 +62,24 @@ export default function AdminLogin() {
         setLoading(true);
 
         try {
-            const { data, error } = await supabase.auth.resetPasswordForEmail(
-                email,
-                {
-                    redirectTo: `${window.location.origin}/auth/update-password`,
-                }
-            );
+            const { error } =
+                await supabase.auth.resetPasswordForEmail(
+                    email.trim(),
+                    {
+                        redirectTo:
+                            "https://styled-by-vimal.vercel.app/auth/update-password",
+                    }
+                );
 
             if (error) {
                 setError(error.message);
             } else {
-                setSuccess("Password recovery email sent! Check your inbox.");
+                setSuccess(
+                    "Password recovery email sent! Check your inbox."
+                );
             }
         } catch (err) {
-            setError("Unable to send recovery email.");
+            setError(err.message);
         } finally {
             setLoading(false);
         }
