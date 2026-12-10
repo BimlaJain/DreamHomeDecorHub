@@ -72,6 +72,10 @@ export default function AdminLogin() {
                 "next",
                 "/auth/update-password"
             );
+            console.log(
+                "PASSWORD RESET REDIRECT:",
+                callbackUrl.toString()
+            );
 
             const { error } =
                 await supabase.auth.resetPasswordForEmail(
