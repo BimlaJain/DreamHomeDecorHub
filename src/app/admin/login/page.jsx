@@ -50,6 +50,7 @@ export default function AdminLogin() {
         }
     };
 
+
     const handleForgotPassword = async () => {
         setError("");
         setSuccess("");
@@ -62,12 +63,21 @@ export default function AdminLogin() {
         setLoading(true);
 
         try {
+            const callbackUrl = new URL(
+                "/auth/callback",
+                window.location.origin
+            );
+
+            callbackUrl.searchParams.set(
+                "next",
+                "/auth/update-password"
+            );
+
             const { error } =
                 await supabase.auth.resetPasswordForEmail(
                     email.trim(),
                     {
-                        redirectTo:
-                            "https://styled-by-vimal.vercel.app/auth/update-password",
+                        redirectTo: callbackUrl.toString(),
                     }
                 );
 
@@ -84,6 +94,7 @@ export default function AdminLogin() {
             setLoading(false);
         }
     };
+
 
 
     return (
