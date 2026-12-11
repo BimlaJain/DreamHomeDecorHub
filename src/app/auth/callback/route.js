@@ -14,15 +14,21 @@ export async function GET(request) {
             : "/admin/login";
 
     if (!code) {
+        console.error(
+            "AUTH CALLBACK: CODE IS MISSING",
+            url.pathname,
+            url.search
+        );
+
         return NextResponse.redirect(
             new URL(
-                "/admin/login?error=auth_callback_failed",
+                "/admin/login?error=missing_auth_code",
                 url.origin
             )
         );
     }
 
-    let response = NextResponse.redirect(
+    const response = NextResponse.redirect(
         new URL(safeNext, url.origin)
     );
 
@@ -35,14 +41,6 @@ export async function GET(request) {
                     return request.cookies.getAll();
                 },
                 setAll(cookiesToSet) {
-                    cookiesToSet.forEach(({ name, value }) => {
-                        request.cookies.set(name, value);
-                    });
-
-                    response = NextResponse.redirect(
-                        new URL(safeNext, url.origin)
-                    );
-
                     cookiesToSet.forEach(
                         ({ name, value, options }) => {
                             response.cookies.set(
@@ -61,7 +59,11 @@ export async function GET(request) {
         await supabase.auth.exchangeCodeForSession(code);
 
     if (error) {
-        console.error("Auth callback error:", error.message);
+        console.error(
+            "SUPABASE CALLBACK ERROR:",
+            error.message,
+            error.status
+        );
 
         return NextResponse.redirect(
             new URL(

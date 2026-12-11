@@ -77,13 +77,9 @@ export default function AdminLogin() {
                 callbackUrl.toString()
             );
 
-            const { error } =
-                await supabase.auth.resetPasswordForEmail(
-                    email.trim(),
-                    {
-                        redirectTo: callbackUrl.toString(),
-                    }
-                );
+            const { error } = await supabase.auth.resetPasswordForEmail(email, {
+                redirectTo: `${window.location.origin}/auth/callback?next=/auth/update-password`,
+            });
 
             if (error) {
                 setError(error.message);
