@@ -55,6 +55,7 @@ export default async function EditProductPage({ params }) {
 
                 <form
                     action={updateProduct}
+                    encType="multipart/form-data"
                     className="space-y-5 rounded-xl bg-white p-6 shadow-sm"
                 >
                     <input
@@ -109,6 +110,64 @@ export default async function EditProductPage({ params }) {
                             rows={5}
                             className="w-full rounded-lg border p-3"
                         />
+                    </div>
+                    <div>
+                        <label className="mb-2 block font-medium">
+                            Thumbnail Image
+                        </label>
+
+                        {product.thumbnail_url && (
+                            <div className="mb-3">
+                                <img
+                                    src={product.thumbnail_url}
+                                    alt="Product thumbnail"
+                                    className="h-32 w-32 rounded-lg border object-cover"
+                                />
+                                <p className="mt-1 text-xs text-gray-400">
+                                    Current thumbnail
+                                </p>
+                            </div>
+                        )}
+
+                        <input
+                            type="file"
+                            name="thumbnail"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            className="w-full rounded-lg border p-3"
+                        />
+
+                        <p className="mt-1 text-xs text-gray-400">
+                            Leave empty to keep the existing thumbnail. Max 5 MB.
+                        </p>
+                    </div>
+                    <div>
+                        <label className="mb-2 block font-medium">
+                            Cover Image
+                        </label>
+
+                        {product.cover_image_url && (
+                            <div className="mb-3">
+                                <img
+                                    src={product.cover_image_url}
+                                    alt="Product cover"
+                                    className="h-48 w-full rounded-lg border object-cover"
+                                />
+                                <p className="mt-1 text-xs text-gray-400">
+                                    Current cover image
+                                </p>
+                            </div>
+                        )}
+
+                        <input
+                            type="file"
+                            name="cover_image"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            className="w-full rounded-lg border p-3"
+                        />
+
+                        <p className="mt-1 text-xs text-gray-400">
+                            Leave empty to keep the existing cover image. Max 5 MB.
+                        </p>
                     </div>
 
                     <div>

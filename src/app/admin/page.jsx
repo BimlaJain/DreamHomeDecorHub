@@ -33,7 +33,17 @@ export default async function AdminDashboard() {
         error: productsError,
     } = await supabase
         .from("products")
-        .select("id, title, slug, price, old_price, currency, status")
+        .select(`
+        id,
+        title,
+        slug,
+        price,
+        old_price,
+        currency,
+        status,
+        thumbnail_url,
+        cover_image_url
+    `)
         .order("title", { ascending: true });
 
     return (
@@ -102,7 +112,8 @@ export default async function AdminDashboard() {
                                     <tr>
                                         <th className="p-4">Product</th>
                                         <th className="p-4">Price</th>
-                                        <th className="p-4">Old Price</th>
+                                                <th className="p-4">Old Price</th>
+                                                <th className="p-4">Image</th>
                                         <th className="p-4">Status</th>
                                         <th className="p-4">Action</th>
                                     </tr>
@@ -131,6 +142,19 @@ export default async function AdminDashboard() {
                                             <td className="p-4">
                                                 {product.currency === "USD" ? "$" : product.currency}
                                                 {product.old_price ?? "-"}
+                                            </td>
+                                            <td className="p-4">
+                                                {product.thumbnail_url ? (
+                                                    <img
+                                                        src={product.thumbnail_url}
+                                                        alt={product.title}
+                                                        className="h-16 w-16 rounded-lg object-cover"
+                                                    />
+                                                ) : (
+                                                    <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-gray-100 text-xs text-gray-400">
+                                                        No Image
+                                                    </div>
+                                                )}
                                             </td>
 
                                             <td className="p-4">

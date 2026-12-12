@@ -1,5 +1,6 @@
 
 import { createProduct } from "./actions";
+import ProductImageFields from "./product-image-fields";
 
 export default function NewProductPage() {
     return (
@@ -16,6 +17,7 @@ export default function NewProductPage() {
 
                 <form
                     action={createProduct}
+                    encType="multipart/form-data"
                     className="space-y-5 rounded-xl border bg-white p-6"
                 >
                     <div>
@@ -135,6 +137,27 @@ export default function NewProductPage() {
                                 <option value="PNG">PNG</option>
                             </select>
                         </div>
+                    </div>
+
+                    {/* Product Image Upload */}
+                    <ProductImageFields />
+                    {/* Product PDF Upload */}
+                    <div>
+                        <label className="mb-2 block font-medium">
+                            Product PDF
+                        </label>
+
+                        <input
+                            type="file"
+                            name="product_pdf"
+                            accept="application/pdf"
+                            required
+                            className="w-full rounded-lg border p-3"
+                        />
+
+                        <p className="mt-1 text-xs text-gray-500">
+                            Upload your digital product PDF (Max 50 MB).
+                        </p>
                     </div>
 
                     <button
