@@ -29,12 +29,12 @@ export default function ProductHero({ product }) {
 
                     <div className="flex items-center gap-4 mb-8">
                         <span className="text-2xl font-serif">
-                            {product.currency} {product.price}
+                            ${Number(product.price).toFixed(2)}
                         </span>
 
                         {product.old_price > 0 && (
                             <span className="line-through text-sm text-[#A49A8F]">
-                                {product.currency} {product.old_price}
+                                ${Number(product.old_price).toFixed(2)}
                             </span>
                         )}
                     </div>

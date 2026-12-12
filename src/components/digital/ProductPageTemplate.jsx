@@ -47,7 +47,7 @@ export default function ProductPageTemplate({ product }) {
                 </p>
 
                 <p className="inline-block bg-[#29251F] text-white px-10 py-4 text-xs uppercase tracking-[0.2em] mb-8">
-                    {product.currency} {product.price}
+                    ${Number(product.price).toFixed(2)}
                 </p>
 
                 <PurchaseCheckout product={product} />
