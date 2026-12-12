@@ -4,6 +4,8 @@ import ProductNavigation from "./ProductNavigation";
 import ProductPreview from "./ProductPreview";
 import ProductContents from "./ProductContents";
 import ProductDetails from "./ProductDetails";
+import PurchaseCheckout from "./PurchaseCheckout";
+
 import Footer from "../home-page/Footer";
 import Header from "../home-page/Header";
 
@@ -11,10 +13,11 @@ export default function ProductPageTemplate({ product }) {
     return (
         <main className="bg-[#F8F5EF] text-[#29251F]">
             <Header />
+
             {/* Product Hero */}
             <ProductHero product={product} />
 
-            {/* Dark Navigation Strip */}
+            {/* Navigation */}
             <ProductNavigation />
 
             {/* Product Preview */}
@@ -26,7 +29,7 @@ export default function ProductPageTemplate({ product }) {
             {/* Product Details */}
             <ProductDetails product={product} />
 
-            {/* Final Purchase Section */}
+            {/* Purchase Section */}
             <section
                 id="purchase"
                 className="px-6 py-24 text-center bg-[#F1ECE3]"
@@ -43,16 +46,14 @@ export default function ProductPageTemplate({ product }) {
                     Bring a little more beauty and joy into your everyday moments.
                 </p>
 
-                <a
-                    href={product.purchaseLink}
-                    className="inline-block bg-[#29251F] text-white px-10 py-4 text-xs uppercase tracking-[0.2em] hover:bg-[#66594C] transition"
-                >
-                    Get your copy — {product.currency}{product.price}
-                </a>
+                <p className="inline-block bg-[#29251F] text-white px-10 py-4 text-xs uppercase tracking-[0.2em] mb-8">
+                    {product.currency} {product.price}
+                </p>
+
+                <PurchaseCheckout product={product} />
             </section>
 
             <Footer />
-
         </main>
     );
 }

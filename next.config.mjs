@@ -5,6 +5,15 @@ const nextConfig = {
       bodySizeLimit: "12mb",
     },
   },
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "idcyqnvbcfpdjimfuchf.supabase.co",
+        pathname: "/storage/v1/object/public/**",
+      },
+    ],
+  },
 };
 
 export default nextConfig;

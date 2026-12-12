@@ -1,5 +1,9 @@
 
 export default function ProductPreview({ product }) {
+    const gallery = Array.isArray(product.gallery)
+        ? product.gallery
+        : [];
+
     return (
         <section
             id="preview"
@@ -18,20 +22,37 @@ export default function ProductPreview({ product }) {
                 thoughtfully created for you.
             </p>
 
-            <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-                {product.gallery.map((image, index) => (
-                    <div
-                        key={image}
-                        className="bg-[#EEE8DF] p-5 aspect-[4/5] flex items-center justify-center"
-                    >
-                        <img
-                            src={image}
-                            alt={`${product.title} preview ${index + 1}`}
-                            className="w-full h-full object-contain"
-                        />
-                    </div>
-                ))}
-            </div>
+            {gallery.length > 0 ? (
+                <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+
+                    {gallery.map((image, index) => {
+                        const imageUrl =
+                            typeof image === "string"
+                                ? image
+                                : image.url;
+
+                        if (!imageUrl) return null;
+
+                        return (
+                            <div
+                                key={image.path || imageUrl || index}
+                                className="bg-[#EEE8DF] p-5 aspect-[4/5] flex items-center justify-center"
+                            >
+                                <img
+                                    src={imageUrl}
+                                    alt={`${product.title} preview ${index + 1}`}
+                                    className="w-full h-full object-contain"
+                                />
+                            </div>
+                        );
+                    })}
+
+                </div>
+            ) : (
+                <p className="text-sm text-[#82786D]">
+                    Product previews coming soon.
+                </p>
+            )}
         </section>
     );
 }

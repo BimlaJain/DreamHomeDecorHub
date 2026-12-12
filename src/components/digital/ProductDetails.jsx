@@ -1,5 +1,9 @@
 
 export default function ProductDetails({ product }) {
+    const faqs = Array.isArray(product.faqs)
+        ? product.faqs
+        : [];
+
     return (
         <section
             id="details"
@@ -13,27 +17,35 @@ export default function ProductDetails({ product }) {
                     </p>
 
                     <h2 className="font-serif text-4xl md:text-5xl">
-                        The little details
+                        Frequently Asked Questions
                     </h2>
                 </div>
 
-                <div className="space-y-0">
-                    {product.details.map((detail, index) => (
-                        <div
-                            key={index}
-                            className={`grid md:grid-cols-2 gap-4 py-10 border-b border-[#D8D0C5] ${index % 2 === 1 ? "md:pl-16" : ""
-                                }`}
-                        >
-                            <h3 className="font-serif text-2xl">
-                                {detail.title}
-                            </h3>
+                {faqs.length > 0 ? (
+                    <div className="space-y-0">
 
-                            <p className="text-sm leading-7 text-[#81776D]">
-                                {detail.description}
-                            </p>
-                        </div>
-                    ))}
-                </div>
+                        {faqs.map((faq, index) => (
+                            <div
+                                key={index}
+                                className={`grid md:grid-cols-2 gap-4 py-10 border-b border-[#D8D0C5] ${index % 2 === 1 ? "md:pl-16" : ""
+                                    }`}
+                            >
+                                <h3 className="font-serif text-2xl">
+                                    {faq.question}
+                                </h3>
+
+                                <p className="text-sm leading-7 text-[#81776D]">
+                                    {faq.answer}
+                                </p>
+                            </div>
+                        ))}
+
+                    </div>
+                ) : (
+                    <p className="text-center text-sm text-[#81776D]">
+                        More product information coming soon.
+                    </p>
+                )}
 
                 <div className="mt-14 text-center">
                     <p className="text-[10px] uppercase tracking-[0.2em] text-[#998675]">

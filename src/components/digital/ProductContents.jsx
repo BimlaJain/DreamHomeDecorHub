@@ -1,5 +1,9 @@
 
 export default function ProductContents({ product }) {
+    const features = Array.isArray(product.features)
+        ? product.features
+        : [];
+
     return (
         <section
             id="contents"
@@ -21,22 +25,30 @@ export default function ProductContents({ product }) {
                     </p>
                 </div>
 
-                <div className="grid sm:grid-cols-2 gap-x-16 gap-y-8">
-                    {product.features.map((feature, index) => (
-                        <div
-                            key={index}
-                            className="border-b border-[#D7CFC3] pb-5 flex gap-5"
-                        >
-                            <span className="font-serif text-sm text-[#A08B75]">
-                                {String(index + 1).padStart(2, "0")}
-                            </span>
+                {features.length > 0 ? (
+                    <div className="grid sm:grid-cols-2 gap-x-16 gap-y-8">
 
-                            <p className="text-sm text-[#514A42]">
-                                {feature}
-                            </p>
-                        </div>
-                    ))}
-                </div>
+                        {features.map((feature, index) => (
+                            <div
+                                key={index}
+                                className="border-b border-[#D7CFC3] pb-5 flex gap-5"
+                            >
+                                <span className="font-serif text-sm text-[#A08B75]">
+                                    {String(index + 1).padStart(2, "0")}
+                                </span>
+
+                                <p className="text-sm text-[#514A42]">
+                                    {feature}
+                                </p>
+                            </div>
+                        ))}
+
+                    </div>
+                ) : (
+                    <p className="text-center text-sm text-[#82786D]">
+                        Product features coming soon.
+                    </p>
+                )}
 
             </div>
         </section>

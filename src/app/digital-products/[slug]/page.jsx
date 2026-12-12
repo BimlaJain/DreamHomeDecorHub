@@ -1,24 +1,24 @@
 
 import { notFound } from "next/navigation";
-import {
-    products,
-    getProductBySlug,
-} from "@/data/products/Index";
+import { createClient } from "@/lib/supabase/server";
 
 import ProductPageTemplate from "@/components/digital/ProductPageTemplate";
 
-export function generateStaticParams() {
-    return products.map((product) => ({
-        slug: product.slug,
-    }));
-}
+export const dynamic = "force-dynamic";
 
 export default async function DigitalProductPage({ params }) {
     const { slug } = await params;
 
-    const product = getProductBySlug(slug);
+    const supabase = await createClient();
 
-    if (!product) {
+    const { data: product, error } = await supabase
+        .from("products")
+        .select("*")
+        .eq("slug", slug)
+        .eq("status", "published")
+        .single();
+
+    if (error || !product) {
         notFound();
     }
 
