@@ -19,6 +19,7 @@ export default function AdminLogin() {
         e.preventDefault();
 
         setError("");
+        setSuccess("");
         setLoading(true);
 
         try {
@@ -34,17 +35,17 @@ export default function AdminLogin() {
             }
 
             if (data.session) {
-                setSuccess("Login successful! Authentication is working.");
+                setSuccess("Login successful! Redirecting...");
+
+                router.replace("/admin");
+                router.refresh();
+            } else {
+                setError("Login failed. Please try again.");
             }
+
         } catch (err) {
-            setError("Something went wrong. Please try again.");
-            {
-                success && (
-                    <p className="text-sm text-green-600">
-                        {success}
-                    </p>
-                )
-            }
+            console.error("Login error:", err);
+            setError(err.message || "Something went wrong.");
         } finally {
             setLoading(false);
         }
@@ -167,6 +168,12 @@ export default function AdminLogin() {
                             {error}
                         </p>
                     )}
+                    {success && (
+                        <p className="text-sm text-green-600">
+                            {success}
+                        </p>
+                    )}
+
 
                     <button
                         type="submit"

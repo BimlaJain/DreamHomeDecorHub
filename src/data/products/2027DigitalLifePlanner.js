@@ -1,54 +1,54 @@
 
 const digitalLifePlanner = {
-    id: 1,
+    id: "2027-digital-life-planner",
     slug: "2027-Digital-Life-Planner",
 
     title: "2027 Digital Life Planner",
-    subtitle: "Schedule, organize, and plan your life with ease",
+    subtitle: "Plan your days, organize your goals, and create your best year.",
 
     category: "Digital Planners",
 
     description:
-        "A comprehensive digital planner designed to help you manage your time, set goals, and stay organized throughout the year.",
+        "Make 2027 your most organized year with this beautifully designed digital life planner. Plan your schedule, organize your priorities, and keep your goals on track throughout the year.",
 
     price: 9,
     oldPrice: 15,
     currency: "$",
 
-    heroImage: "/products/advent-calendar/cover.png",
+    heroImage: "/products/digital-planner-2027/preview-1.webp",
 
     gallery: [
-        "/images/products/digital-planner-2027/preview-1.webp",
-        "/images/products/digital-planner-2027/preview-2.webp",
-        "/images/products/digital-planner-2027/preview-3.webp",
+        "/products/digital-planner-2027/preview-1.webp",
+        "/products/digital-planner-2027/preview-2.webp",
+        "/products/digital-planner-2027/preview-3.webp",
     ],
 
     introduction: {
-        heading: "A little closer look",
+        heading: "Make Every Day Count",
         description:
-            "Everything you need to make your Christmas celebrations extra special.",
-        image: "/products/advent-calendar/cover.png",
+            "A digital planning companion to help you stay organized, focused, and intentional throughout 2027.",
+        image: "/products/digital-planner-2027/preview-1.webp",
     },
 
     features: [
-        "Beautifully designed printable pages",
-        "Easy to download and use",
-        "Perfect for holiday planning",
-        "Instant digital access",
-        "Printer-friendly format",
-        "Thoughtfully designed layouts",
+        "Digital PDF planner",
+        "Easy to use on compatible digital devices",
+        "Organize your daily schedule",
+        "Plan your goals and priorities",
+        "Keep your important plans in one place",
+        "Instant digital download after purchase",
     ],
 
     details: [
         {
             title: "What's included",
             description:
-                "A complete collection of beautifully designed Christmas planning pages.",
+                "One 2027 Digital Life Planner PDF file.",
         },
         {
             title: "How to use",
             description:
-                "Download your files, print them or use them digitally.",
+                "Download the PDF and open it using a compatible PDF annotation or note-taking application.",
         },
         {
             title: "File format",
@@ -70,7 +70,12 @@ const digitalLifePlanner = {
         {
             question: "How will I receive my product?",
             answer:
-                "You will receive access to your digital files after purchase.",
+                "After successful payment verification, you will receive secure access to download your PDF.",
+        },
+        {
+            question: "Can I print this planner?",
+            answer:
+                "Printing compatibility depends on the PDF layout and your printer settings.",
         },
     ],
 };
