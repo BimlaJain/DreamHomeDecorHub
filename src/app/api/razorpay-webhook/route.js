@@ -236,6 +236,14 @@ async function fulfillCapturedPayment(paymentEntity) {
     }
 }
 
+export async function GET() {
+    return NextResponse.json({
+        success: true,
+        message: "Styled by Vimal Razorpay webhook is active",
+    });
+}
+
+
 export async function POST(request) {
     try {
         const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
