@@ -295,6 +295,9 @@ export async function POST(request) {
         const paymentId = paymentEntity?.id || null;
 
         // Persist the verified event before processing it.
+
+        // Persist the verified event and atomically claim processing.
+        // A newly inserted event is immediately owned by this request.
         const { error: eventInsertError } = await supabaseAdmin
             .from("razorpay_webhook_events")
             .insert({
@@ -302,12 +305,12 @@ export async function POST(request) {
                 event_type: eventType,
                 razorpay_order_id: orderId,
                 razorpay_payment_id: paymentId,
-                status: "received",
+                status: "processing",
                 payload: event,
             });
 
         if (eventInsertError?.code === "23505") {
-            // A previously processed delivery is safe to acknowledge.
+            // This event was already received. Check its current status.
             const { data: existingEvent, error: existingEventError } =
                 await supabaseAdmin
                     .from("razorpay_webhook_events")
@@ -323,21 +326,51 @@ export async function POST(request) {
             }
 
             if (existingEvent.status === "processed") {
-                return NextResponse.json({ received: true, duplicate: true });
+                return NextResponse.json({
+                    received: true,
+                    duplicate: true,
+                });
             }
-            // If it was not processed, continue and retry it.
+
+            // Only one retry can atomically claim a failed or
+            // previously received event.
+            const { data: retryClaim, error: retryClaimError } =
+                await supabaseAdmin
+                    .from("razorpay_webhook_events")
+                    .update({
+                        status: "processing",
+                        error_message: null,
+                    })
+                    .eq("event_id", eventId)
+                    .in("status", ["failed", "received"])
+                    .select("event_id")
+                    .maybeSingle();
+
+            if (retryClaimError) {
+                console.error("Webhook retry claim failed:", retryClaimError);
+
+                return NextResponse.json(
+                    { error: "Could not claim webhook retry" },
+                    { status: 503 }
+                );
+            }
+
+            if (!retryClaim) {
+                // Another request is processing it, or its status changed.
+                // Ask Razorpay to retry rather than processing concurrently.
+                return NextResponse.json(
+                    { error: "Webhook event is already being processed" },
+                    { status: 503 }
+                );
+            }
         } else if (eventInsertError) {
             console.error("Webhook event insert failed:", eventInsertError);
+
             return NextResponse.json(
                 { error: "Could not save webhook event" },
                 { status: 503 }
             );
         }
-
-        await supabaseAdmin
-            .from("razorpay_webhook_events")
-            .update({ status: "processing", error_message: null })
-            .eq("event_id", eventId);
 
         try {
             if (eventType === "payment.captured") {
