@@ -3,47 +3,12 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "crypto";
-import { Resend } from "resend";
 
 import { razorpay } from "@/lib/razorpay";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { sendPurchaseEmail } from "@/lib/email/purchase-email";
 
 export const runtime = "nodejs";
-
-// Escape product title before inserting it into HTML
-function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, (char) => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-    })[char]);
-}
-
-// Update email status safely
-async function updateEmailStatus(purchaseId, status, errorMessage = null) {
-    const updateData = {
-        email_status: status,
-        email_error: errorMessage,
-    };
-
-    if (status === "sent") {
-        updateData.email_sent_at = new Date().toISOString();
-    }
-
-    const { error } = await supabaseAdmin
-        .from("purchases")
-        .update(updateData)
-        .eq("id", purchaseId);
-
-    if (error) {
-        console.error("Email status update failed:", error);
-        return false;
-    }
-
-    return true;
-}
 
 export async function POST(request) {
     try {
@@ -214,6 +179,8 @@ export async function POST(request) {
             purchase = insertedPurchase;
 
         } else if (insertError.code === "23505") {
+
+            // Check existing purchase to prevent duplicate records.
             const { data: existingPurchase, error: existingError } =
                 await supabaseAdmin
                     .from("purchases")
@@ -248,34 +215,10 @@ export async function POST(request) {
             );
         }
 
-        // 9. Atomically claim email delivery.
-        // Only one request (webhook or verify-payment) can claim it.
-        const { data: emailClaim, error: claimError } =
-            await supabaseAdmin
-                .from("purchases")
-                .update({
-                    email_status: "sending",
-                    email_error: null,
-                })
-                .eq("id", purchase.id)
-                .in("email_status", ["pending", "failed"])
-                .select("id")
-                .maybeSingle();
+        // 9. Generate a temporary download URL for the frontend.
+        // Email service independently generates its own fresh signed URL.
+        let downloadUrl = null;
 
-        if (claimError) {
-            console.error("Email claim error:", claimError);
-
-            return NextResponse.json(
-                {
-                    error: "Payment verified, but email processing could not start."
-                },
-                { status: 500 }
-            );
-        }
-
-        const shouldSendEmail = Boolean(emailClaim);
-
-        // 10. Generate temporary private download URL (24 hours)
         const { data: signedFile, error: storageError } =
             await supabaseAdmin.storage
                 .from("product-files")
@@ -286,178 +229,45 @@ export async function POST(request) {
 
         if (storageError || !signedFile?.signedUrl) {
             console.error("PDF signed URL error:", storageError);
-
-            // Release email claim for a future retry
-            if (shouldSendEmail) {
-                await updateEmailStatus(
-                    purchase.id,
-                    "failed",
-                    "PDF download link generation failed."
-                );
-            }
-
-            return NextResponse.json(
-                {
-                    error: "Payment verified, but download link generation failed. Please contact support."
-                },
-                { status: 500 }
-            );
-        }
-
-        // 11. Send email only if this request successfully claimed it
-        let emailSent = false;
-        let emailSkipped = !shouldSendEmail;
-
-        if (shouldSendEmail) {
-            try {
-                if (!process.env.RESEND_API_KEY) {
-                    throw new Error("Resend API key is missing.");
-                }
-
-                const resend = new Resend(
-                    process.env.RESEND_API_KEY
-                );
-
-                const downloadUrl = signedFile.signedUrl;
-                const safeProductTitle = escapeHtml(product.title);
-
-                const { data, error } = await resend.emails.send({
-                    from:
-                        process.env.RESEND_FROM_EMAIL ||
-                        "onboarding@resend.dev",
-
-                    to: [normalizedEmail],
-
-                    subject: `Your purchase is ready - ${product.title}`,
-
-                    html: `
-                        <!DOCTYPE html>
-                        <html>
-                        <body style="
-                            margin: 0;
-                            padding: 30px 15px;
-                            background: #f7f7f7;
-                            font-family: Arial, sans-serif;
-                            color: #222;
-                        ">
-                            <div style="
-                                max-width: 560px;
-                                margin: auto;
-                                padding: 35px;
-                                background: #ffffff;
-                                border-radius: 12px;
-                            ">
-                                <h1 style="color: #111;">
-                                    Thank you for your purchase!
-                                </h1>
-
-                                <p>
-                                    Your payment was successful.
-                                </p>
-
-                                <p>
-                                    You purchased:
-                                    <strong>${safeProductTitle}</strong>
-                                </p>
-
-                                <p>
-                                    Your digital product is ready.
-                                    Click below to download it.
-                                </p>
-
-                                <div style="margin: 30px 0;">
-                                    <a
-                                        href="${downloadUrl}"
-                                        style="
-                                            display: inline-block;
-                                            background: #111111;
-                                            color: #ffffff;
-                                            padding: 15px 28px;
-                                            text-decoration: none;
-                                            border-radius: 6px;
-                                            font-weight: bold;
-                                        "
-                                    >
-                                        Download Your Product
-                                    </a>
-                                </div>
-
-                                <p style="
-                                    color: #777;
-                                    font-size: 13px;
-                                ">
-                                    This download link expires in 24 hours.
-                                </p>
-
-                                <hr style="
-                                    border: none;
-                                    border-top: 1px solid #eeeeee;
-                                    margin: 30px 0;
-                                ">
-
-                                <p>
-                                    Thank you for shopping with
-                                    <strong>Styled by Vimal</strong>.
-                                </p>
-
-                                <p style="
-                                    color: #999;
-                                    font-size: 12px;
-                                ">
-                                    This is an automated purchase confirmation email.
-                                </p>
-                            </div>
-                        </body>
-                        </html>
-                    `,
-                });
-
-                if (error) {
-                    throw new Error(error.message);
-                }
-
-                emailSent = true;
-
-                console.log("Purchase email sent:", data?.id);
-
-                // Mark email as sent
-                const statusUpdated = await updateEmailStatus(
-                    purchase.id,
-                    "sent"
-                );
-
-                if (!statusUpdated) {
-                    console.error(
-                        "Email was sent but database status could not be updated. Do not resend blindly."
-                    );
-                }
-
-            } catch (emailError) {
-                console.error("Purchase email error:", emailError);
-
-                await updateEmailStatus(
-                    purchase.id,
-                    "failed",
-                    String(
-                        emailError.message || emailError
-                    ).slice(0, 1000)
-                );
-            }
         } else {
-            console.log(
-                "Purchase email skipped. Current status:",
-                purchase.email_status
+            downloadUrl = signedFile.signedUrl;
+        }
+
+        // 10. Send purchase email through centralized email service.
+        // Atomic claiming and retry handling are managed by this service.
+        let emailSent = false;
+        let emailSkipped = false;
+        let emailError = null;
+
+        try {
+            const emailResult = await sendPurchaseEmail(purchase.id);
+
+            emailSent = emailResult.sent || false;
+            emailSkipped = emailResult.skipped || false;
+            emailError = emailResult.error || null;
+
+            console.log("Purchase email result:", emailResult);
+
+        } catch (error) {
+            // Payment is already verified and saved.
+            // Do not mark the purchase as failed because email failed.
+            emailError = error.message || "Email processing failed";
+
+            console.error(
+                "Purchase email processing error:",
+                error
             );
         }
 
-        // 12. Return verified purchase details
+        // 11. Return verified purchase details
         return NextResponse.json({
             success: true,
             message: "Payment verified successfully.",
             productName: product.title,
-            downloadUrl: signedFile.signedUrl,
+            downloadUrl,
             emailSent,
             emailSkipped,
+            emailError,
         });
 
     } catch (error) {

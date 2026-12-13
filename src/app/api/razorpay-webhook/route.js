@@ -3,13 +3,11 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import { Resend } from "resend";
 import { razorpay } from "@/lib/razorpay";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { sendPurchaseEmail } from "@/lib/email/purchase-email";
 
 export const runtime = "nodejs";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
 
 function verifyWebhookSignature(rawBody, signature, secret) {
     if (!signature || !/^[a-f0-9]{64}$/i.test(signature)) {
@@ -27,32 +25,6 @@ function verifyWebhookSignature(rawBody, signature, secret) {
         received.length === expected.length &&
         crypto.timingSafeEqual(received, expected)
     );
-}
-
-async function sendPurchaseEmail({ email, title, downloadUrl }) {
-    const result = await resend.emails.send({
-        from: process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev",
-        to: email,
-        subject: `Your download is ready: ${title}`,
-        html: `
-      <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto">
-        <h2>Thank you for your purchase!</h2>
-        <p>Your digital product <strong>${title}</strong> is ready.</p>
-        <p>
-          <a href="${downloadUrl}"
-             style="display:inline-block;padding:12px 22px;background:#111;color:#fff;text-decoration:none;border-radius:6px">
-            Download your PDF
-          </a>
-        </p>
-        <p>This download link expires in 24 hours. If it expires, please contact us.</p>
-        <p>— Styled by Vimal</p>
-      </div>
-    `,
-    });
-
-    if (result.error) {
-        throw new Error(result.error.message || "Email delivery failed");
-    }
 }
 
 async function fulfillCapturedPayment(paymentEntity) {
@@ -86,6 +58,7 @@ async function fulfillCapturedPayment(paymentEntity) {
     }
 
     const productId = order.notes?.product_id;
+
     const customerEmail = (
         order.notes?.customer_email ||
         payment.email ||
@@ -96,8 +69,7 @@ async function fulfillCapturedPayment(paymentEntity) {
         throw new Error("Product ID or customer email missing from order");
     }
 
-    // Do not compare against today's product price or published status.
-    // The customer paid the amount recorded on this Razorpay order.
+    // Fetch trusted product details from Supabase.
     const { data: product, error: productError } = await supabaseAdmin
         .from("products")
         .select("id,title,slug,storage_path")
@@ -131,7 +103,9 @@ async function fulfillCapturedPayment(paymentEntity) {
     if (!insertError) {
         purchase = insertedPurchase;
         isNewPurchase = true;
+
     } else if (insertError.code === "23505") {
+
         const { data: existingPurchase, error: existingError } =
             await supabaseAdmin
                 .from("purchases")
@@ -154,86 +128,23 @@ async function fulfillCapturedPayment(paymentEntity) {
         }
 
         purchase = existingPurchase;
+
     } else {
         throw new Error(insertError.message || "Could not save purchase");
     }
 
-    // Claim the email send. Only one request can change pending/failed
-    // to sending, preventing repeated webhook deliveries from emailing again.
-    const { data: emailClaim, error: claimError } = await supabaseAdmin
-        .from("purchases")
-        .update({
-            email_status: "sending",
-            email_error: null,
-        })
-        .eq("id", purchase.id)
-        .in("email_status", ["pending", "failed"])
-        .select("id")
-        .maybeSingle();
+    // Centralized email service.
+    // Handles atomic claiming, signed PDF URLs, sending and failure tracking.
+    const emailResult = await sendPurchaseEmail(purchase.id);
 
-    if (claimError) {
-        throw new Error("Could not claim purchase email delivery");
-    }
+    console.log("Purchase email result:", emailResult);
 
-    if (!emailClaim) {
-        return {
-            purchaseCreated: isNewPurchase,
-            emailSent: false,
-            emailSkipped: true,
-        };
-    }
-
-    try {
-        const { data: signedFile, error: signedUrlError } =
-            await supabaseAdmin.storage
-                .from("product-files")
-                .createSignedUrl(product.storage_path, 60 * 60 * 24);
-
-        if (signedUrlError || !signedFile?.signedUrl) {
-            throw new Error("Could not create the PDF download link");
-        }
-
-        await sendPurchaseEmail({
-            email: customerEmail,
-            title: product.title,
-            downloadUrl: signedFile.signedUrl,
-        });
-
-        const { error: sentUpdateError } = await supabaseAdmin
-            .from("purchases")
-            .update({
-                email_status: "sent",
-                email_sent_at: new Date().toISOString(),
-                email_error: null,
-            })
-            .eq("id", purchase.id);
-
-        if (sentUpdateError) {
-            // The email may already have gone out. Do not send it again blindly.
-            console.error("Could not mark purchase email as sent:", sentUpdateError);
-        }
-
-        return {
-            purchaseCreated: isNewPurchase,
-            emailSent: true,
-        };
-    } catch (emailError) {
-        await supabaseAdmin
-            .from("purchases")
-            .update({
-                email_status: "failed",
-                email_error: String(emailError.message || emailError).slice(0, 1000),
-            })
-            .eq("id", purchase.id);
-
-        // Purchase remains paid. Email can be retried separately.
-        console.error("Purchase email failed:", emailError);
-
-        return {
-            purchaseCreated: isNewPurchase,
-            emailSent: false,
-        };
-    }
+    return {
+        purchaseCreated: isNewPurchase,
+        emailSent: emailResult.sent,
+        emailSkipped: emailResult.skipped || false,
+        emailError: emailResult.error || null,
+    };
 }
 
 export async function GET() {
@@ -243,13 +154,13 @@ export async function GET() {
     });
 }
 
-
 export async function POST(request) {
     try {
         const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
         if (!webhookSecret) {
             console.error("RAZORPAY_WEBHOOK_SECRET is not configured");
+
             return NextResponse.json(
                 { error: "Webhook is not configured" },
                 { status: 500 }
@@ -258,6 +169,7 @@ export async function POST(request) {
 
         // Read raw text first. Never parse JSON before signature verification.
         const rawBody = await request.text();
+
         const signature = request.headers.get("x-razorpay-signature");
 
         if (!verifyWebhookSignature(rawBody, signature, webhookSecret)) {
@@ -295,9 +207,6 @@ export async function POST(request) {
         const paymentId = paymentEntity?.id || null;
 
         // Persist the verified event before processing it.
-
-        // Persist the verified event and atomically claim processing.
-        // A newly inserted event is immediately owned by this request.
         const { error: eventInsertError } = await supabaseAdmin
             .from("razorpay_webhook_events")
             .insert({
@@ -310,7 +219,8 @@ export async function POST(request) {
             });
 
         if (eventInsertError?.code === "23505") {
-            // This event was already received. Check its current status.
+
+            // This event was already received.
             const { data: existingEvent, error: existingEventError } =
                 await supabaseAdmin
                     .from("razorpay_webhook_events")
@@ -332,8 +242,7 @@ export async function POST(request) {
                 });
             }
 
-            // Only one retry can atomically claim a failed or
-            // previously received event.
+            // Atomically claim failed or previously received event.
             const { data: retryClaim, error: retryClaimError } =
                 await supabaseAdmin
                     .from("razorpay_webhook_events")
@@ -347,7 +256,10 @@ export async function POST(request) {
                     .maybeSingle();
 
             if (retryClaimError) {
-                console.error("Webhook retry claim failed:", retryClaimError);
+                console.error(
+                    "Webhook retry claim failed:",
+                    retryClaimError
+                );
 
                 return NextResponse.json(
                     { error: "Could not claim webhook retry" },
@@ -356,15 +268,18 @@ export async function POST(request) {
             }
 
             if (!retryClaim) {
-                // Another request is processing it, or its status changed.
-                // Ask Razorpay to retry rather than processing concurrently.
                 return NextResponse.json(
                     { error: "Webhook event is already being processed" },
                     { status: 503 }
                 );
             }
+
         } else if (eventInsertError) {
-            console.error("Webhook event insert failed:", eventInsertError);
+
+            console.error(
+                "Webhook event insert failed:",
+                eventInsertError
+            );
 
             return NextResponse.json(
                 { error: "Could not save webhook event" },
@@ -373,17 +288,23 @@ export async function POST(request) {
         }
 
         try {
+
             if (eventType === "payment.captured") {
+
                 if (!paymentEntity) {
                     throw new Error("Captured payment payload is missing");
                 }
 
                 await fulfillCapturedPayment(paymentEntity);
+
             } else if (eventType === "payment.failed") {
-                // Record the event only. A failed attempt must not mark an order paid
-                // or overwrite an already-paid purchase.
+
+                // Record the event only.
+                // Never mark a failed payment as paid.
+
             } else {
-                // Ignore event types not subscribed to for this integration.
+
+                // Ignore event types not subscribed to.
             }
 
             const { error: processedError } = await supabaseAdmin
@@ -396,12 +317,21 @@ export async function POST(request) {
                 .eq("event_id", eventId);
 
             if (processedError) {
-                throw new Error("Could not mark webhook event as processed");
+                throw new Error(
+                    "Could not mark webhook event as processed"
+                );
             }
 
-            return NextResponse.json({ received: true });
+            return NextResponse.json({
+                received: true,
+            });
+
         } catch (processingError) {
-            console.error("Razorpay webhook processing failed:", processingError);
+
+            console.error(
+                "Razorpay webhook processing failed:",
+                processingError
+            );
 
             await supabaseAdmin
                 .from("razorpay_webhook_events")
@@ -419,7 +349,9 @@ export async function POST(request) {
                 { status: 503 }
             );
         }
+
     } catch (error) {
+
         console.error("Razorpay webhook error:", error);
 
         return NextResponse.json(
