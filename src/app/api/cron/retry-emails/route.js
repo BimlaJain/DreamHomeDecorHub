@@ -12,6 +12,8 @@ export async function GET(request) {
     const cronSecret = process.env.CRON_SECRET;
 
     if (!cronSecret) {
+        console.error("CRON_SECRET is not configured");
+
         return NextResponse.json(
             { error: "Cron secret is not configured" },
             { status: 500 }
@@ -30,24 +32,28 @@ export async function GET(request) {
     try {
         const now = new Date().toISOString();
 
-        // Find purchases whose email is still pending.
+        // Fetch pending paid purchases.
         const { data: pending, error: pendingError } =
             await supabaseAdmin
                 .from("purchases")
                 .select("id")
+                .eq("status", "paid")
                 .eq("email_status", "pending")
+                .not("customer_email", "is", null)
                 .limit(20);
 
         if (pendingError) {
             throw pendingError;
         }
 
-        // Find failed emails whose retry time has arrived.
+        // Fetch failed emails whose retry time has arrived.
         const { data: failed, error: failedError } =
             await supabaseAdmin
                 .from("purchases")
                 .select("id")
+                .eq("status", "paid")
                 .eq("email_status", "failed")
+                .not("customer_email", "is", null)
                 .lt("email_retry_count", 3)
                 .or(
                     `email_next_retry_at.is.null,email_next_retry_at.lte.${now}`
@@ -58,7 +64,7 @@ export async function GET(request) {
             throw failedError;
         }
 
-        // Avoid processing the same purchase twice in this run.
+        // Remove duplicate purchase IDs.
         const purchaseIds = [
             ...new Set([
                 ...(pending || []).map((item) => item.id),
@@ -68,18 +74,37 @@ export async function GET(request) {
 
         const results = [];
 
-        // Process sequentially to avoid unnecessary bursts.
+        // Process sequentially.
         for (const purchaseId of purchaseIds) {
-            const result = await sendPurchaseEmail(purchaseId);
+            try {
+                const result = await sendPurchaseEmail(purchaseId);
 
-            results.push({
-                purchaseId,
-                ...result,
-            });
+                results.push({
+                    purchaseId,
+                    ...result,
+                });
+            } catch (error) {
+                console.error(
+                    `Purchase email error (${purchaseId}):`,
+                    error
+                );
+
+                results.push({
+                    purchaseId,
+                    sent: false,
+                    error: "Email processing failed",
+                });
+            }
         }
 
-        const sent = results.filter((item) => item.sent).length;
-        const skipped = results.filter((item) => item.skipped).length;
+        const sent = results.filter(
+            (item) => item.sent
+        ).length;
+
+        const skipped = results.filter(
+            (item) => item.skipped
+        ).length;
+
         const failedCount = results.filter(
             (item) => !item.sent && !item.skipped
         ).length;
@@ -97,7 +122,10 @@ export async function GET(request) {
         console.error("Email retry cron failed:", error);
 
         return NextResponse.json(
-            { error: "Email retry process failed" },
+            {
+                success: false,
+                error: "Email retry process failed",
+            },
             { status: 500 }
         );
     }

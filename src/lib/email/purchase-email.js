@@ -16,11 +16,16 @@ function escapeHtml(value) {
 
 const RETRY_DELAYS = [1, 5, 15];
 
-async function markEmailFailed(purchaseId, retryCount, errorMessage) {
+async function markEmailFailed(
+    purchaseId,
+    retryCount,
+    errorMessage
+) {
     const nextRetryAt =
         retryCount < 3
             ? new Date(
-                Date.now() + RETRY_DELAYS[retryCount] * 60 * 1000
+                Date.now() +
+                RETRY_DELAYS[retryCount] * 60 * 1000
             ).toISOString()
             : null;
 
@@ -35,12 +40,15 @@ async function markEmailFailed(purchaseId, retryCount, errorMessage) {
         .eq("email_status", "sending");
 
     if (error) {
-        console.error("Could not mark email as failed:", error);
+        console.error(
+            "Could not mark email as failed:",
+            error
+        );
     }
 }
 
 export async function sendPurchaseEmail(purchaseId) {
-    // Atomically claim the email before sending.
+    // Atomically claim purchase email.
     const { data: claimed, error: claimError } =
         await supabaseAdmin.rpc("claim_purchase_email", {
             p_purchase_id: purchaseId,
@@ -56,7 +64,7 @@ export async function sendPurchaseEmail(purchaseId) {
         return {
             sent: false,
             skipped: true,
-            reason: "Email already claimed, sent, or not eligible for retry",
+            reason: "Email already claimed, sent, or not eligible",
         };
     }
 
@@ -71,7 +79,7 @@ export async function sendPurchaseEmail(purchaseId) {
             throw new Error("Customer email is missing");
         }
 
-        // Fetch product information from trusted database.
+        // Fetch trusted product information.
         const { data: product, error: productError } =
             await supabaseAdmin
                 .from("products")
@@ -80,10 +88,16 @@ export async function sendPurchaseEmail(purchaseId) {
                 .maybeSingle();
 
         if (productError || !product?.storage_path) {
-            throw new Error("Product or PDF file could not be found");
+            throw new Error(
+                "Product or PDF file could not be found"
+            );
         }
 
-        // Generate a fresh private download URL.
+        if (!product.title) {
+            throw new Error("Product title is missing");
+        }
+
+        // Generate private PDF URL.
         const { data: signedFile, error: signedUrlError } =
             await supabaseAdmin.storage
                 .from("product-files")
@@ -93,87 +107,104 @@ export async function sendPurchaseEmail(purchaseId) {
                 );
 
         if (signedUrlError || !signedFile?.signedUrl) {
-            throw new Error("Could not generate PDF download link");
+            throw new Error(
+                "Could not generate PDF download link"
+            );
         }
 
         const safeTitle = escapeHtml(product.title);
         const safeUrl = escapeHtml(signedFile.signedUrl);
 
-        const resend = new Resend(process.env.RESEND_API_KEY);
+        const resend = new Resend(
+            process.env.RESEND_API_KEY
+        );
 
-        const { data, error } = await resend.emails.send({
-            from:
-                process.env.RESEND_FROM_EMAIL ||
-                "onboarding@resend.dev",
+        // Different key for each intentional attempt.
+        const idempotencyKey =
+            `purchase-email-${purchase.id}-attempt-${retryCount}`;
 
-            to: [purchase.customer_email],
+        const { data, error } = await resend.emails.send(
+            {
+                from:
+                    process.env.RESEND_FROM_EMAIL ||
+                    "onboarding@resend.dev",
 
-            subject: `Your download is ready: ${product.title}`,
+                to: [purchase.customer_email],
 
-            html: `
-                <!DOCTYPE html>
-                <html>
-                <body style="
-                    font-family: Arial, sans-serif;
-                    max-width: 600px;
-                    margin: auto;
-                    padding: 25px;
-                    color: #222;
-                ">
-                    <h2>Thank you for your purchase!</h2>
+                subject: `Your download is ready: ${product.title}`,
 
-                    <p>
-                        Your digital product
-                        <strong>${safeTitle}</strong>
-                        is ready.
-                    </p>
+                html: `
+                    <!DOCTYPE html>
+                    <html>
+                    <body style="
+                        font-family: Arial, sans-serif;
+                        max-width: 600px;
+                        margin: auto;
+                        padding: 25px;
+                        color: #222;
+                    ">
+                        <h2>Thank you for your purchase!</h2>
 
-                    <p>
-                        <a
-                            href="${safeUrl}"
-                            style="
-                                display: inline-block;
-                                padding: 12px 22px;
-                                background: #111;
-                                color: #fff;
-                                text-decoration: none;
-                                border-radius: 6px;
-                            "
-                        >
-                            Download your PDF
-                        </a>
-                    </p>
+                        <p>
+                            Your digital product
+                            <strong>${safeTitle}</strong>
+                            is ready.
+                        </p>
 
-                    <p>
-                        This download link expires in 24 hours.
-                    </p>
+                        <p>
+                            <a
+                                href="${safeUrl}"
+                                style="
+                                    display: inline-block;
+                                    padding: 12px 22px;
+                                    background: #111;
+                                    color: #fff;
+                                    text-decoration: none;
+                                    border-radius: 6px;
+                                "
+                            >
+                                Download your PDF
+                            </a>
+                        </p>
 
-                    <p>— Styled by Vimal</p>
-                </body>
-                </html>
-            `,
-        });
+                        <p>
+                            This download link expires in 24 hours.
+                        </p>
+
+                        <p>— Styled by Vimal</p>
+                    </body>
+                    </html>
+                `,
+            },
+            {
+                headers: {
+                    "Idempotency-Key": idempotencyKey,
+                },
+            }
+        );
 
         if (error) {
-            throw new Error(error.message || "Email sending failed");
+            throw new Error(
+                error.message || "Email sending failed"
+            );
         }
 
-        // Provider accepted the email. Never blindly resend if this
-        // database update fails: leave it for stuck-email recovery.
-        const { error: sentUpdateError } = await supabaseAdmin
-            .from("purchases")
-            .update({
-                email_status: "sent",
-                email_sent_at: new Date().toISOString(),
-                email_error: null,
-                email_next_retry_at: null,
-            })
-            .eq("id", purchaseId)
-            .eq("email_status", "sending");
+        // Mark email as sent.
+        const { error: sentUpdateError } =
+            await supabaseAdmin
+                .from("purchases")
+                .update({
+                    email_status: "sent",
+                    email_sent_at: new Date().toISOString(),
+                    email_error: null,
+                    email_next_retry_at: null,
+                })
+                .eq("id", purchaseId)
+                .eq("email_status", "sending");
 
         if (sentUpdateError) {
             console.error(
-                "Email accepted but sent status update failed:",
+                "Email accepted but database update failed:",
                 sentUpdateError
             );
 
@@ -196,7 +227,10 @@ export async function sendPurchaseEmail(purchaseId) {
             error.message || error
         );
 
-        console.error("Purchase email failed:", error);
+        console.error(
+            "Purchase email failed:",
+            error
+        );
 
         return {
             sent: false,
