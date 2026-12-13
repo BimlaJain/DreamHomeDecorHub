@@ -21,6 +21,13 @@ export async function GET(request) {
     }
 
     const authorization = request.headers.get("authorization");
+    console.log("Cron auth diagnostic:", {
+        secretExists: Boolean(cronSecret),
+        headerExists: Boolean(authorization),
+        bearerPrefix: authorization?.startsWith("Bearer "),
+        headerLength: authorization?.length,
+        expectedLength: `Bearer ${cronSecret}`.length,
+    });
 
     if (authorization !== `Bearer ${cronSecret}`) {
         return NextResponse.json(
