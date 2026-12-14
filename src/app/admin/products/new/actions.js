@@ -99,12 +99,34 @@ async function uploadProductPdf(supabase, file, slug) {
 
 export async function createProduct(formData) {
     const supabase = await createClient();
-
-    // Verify logged-in user
     const {
         data: { user },
         error: authError,
     } = await supabase.auth.getUser();
+
+    const {
+        data: { session },
+    } = await supabase.auth.getSession();
+
+    let jwtEmail = null;
+
+    if (session?.access_token) {
+        const payload = JSON.parse(
+            Buffer.from(
+                session.access_token.split(".")[1],
+                "base64url"
+            ).toString()
+        );
+
+        jwtEmail = payload.email;
+    }
+
+    console.log("USER EMAIL:", user?.email);
+    console.log("JWT EMAIL:", jwtEmail);
+    console.log("ADMIN EMAIL:", process.env.ADMIN_EMAIL);
+    console.log("AUTH ERROR:", authError);
+
+    // Verify logged-in user
 
     if (authError || !user) {
         redirect("/admin/login");
