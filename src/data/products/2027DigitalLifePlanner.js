@@ -18,9 +18,9 @@ const digitalLifePlanner = {
     heroImage: "/products/digital-planner-2027/preview-1.webp",
 
     gallery: [
-        "/products/digital-planner-2027/preview-1.webp",
-        "/products/digital-planner-2027/preview-2.webp",
-        "/products/digital-planner-2027/preview-3.webp",
+        "/images/products/digital-planner-2027/preview-1.webp",
+        "/images/products/digital-planner-2027/preview-2.webp",
+        "/images/products/digital-planner-2027/preview-3.webp",
     ],
 
     introduction: {

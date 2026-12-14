@@ -1,8 +1,21 @@
 
 export default function ProductPreview({ product }) {
-    const gallery = Array.isArray(product.gallery)
-        ? product.gallery
-        : [];
+    const gallery = (() => {
+        try {
+            const value = product.gallery;
+
+            if (Array.isArray(value)) return value;
+
+            if (typeof value === "string") {
+                const parsed = JSON.parse(value);
+                return Array.isArray(parsed) ? parsed : [];
+            }
+
+            return [];
+        } catch {
+            return [];
+        }
+    })();
 
     return (
         <section
