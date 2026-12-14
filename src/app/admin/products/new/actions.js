@@ -48,6 +48,7 @@ async function uploadProductImage(supabase, file, folder) {
         });
 
     if (error) {
+        console.error("IMAGE UPLOAD ERROR:", error);
         throw new Error(error.message);
     }
 
@@ -91,6 +92,7 @@ async function uploadProductPdf(supabase, file, slug) {
         });
 
     if (error) {
+        console.error("PDF UPLOAD ERROR:", error);
         throw new Error(error.message);
     }
 
@@ -99,6 +101,7 @@ async function uploadProductPdf(supabase, file, slug) {
 
 export async function createProduct(formData) {
     const supabase = await createClient();
+
     const {
         data: { user },
         error: authError,
@@ -109,6 +112,7 @@ export async function createProduct(formData) {
     } = await supabase.auth.getSession();
 
     let jwtEmail = null;
+    let jwtRole = null;
 
     if (session?.access_token) {
         const payload = JSON.parse(
@@ -119,15 +123,18 @@ export async function createProduct(formData) {
         );
 
         jwtEmail = payload.email;
+        jwtRole = payload.role;
     }
 
     console.log("USER EMAIL:", user?.email);
     console.log("JWT EMAIL:", jwtEmail);
     console.log("ADMIN EMAIL:", process.env.ADMIN_EMAIL);
     console.log("AUTH ERROR:", authError);
+    console.log("USER ID:", user?.id);
+    console.log("SESSION USER ID:", session?.user?.id);
+    console.log("JWT ROLE:", jwtRole);
 
     // Verify logged-in user
-
     if (authError || !user) {
         redirect("/admin/login");
     }
@@ -153,6 +160,7 @@ export async function createProduct(formData) {
         delivery: "Instant digital download",
         status: "draft",
     };
+
     const pdfFile = formData.get("product_pdf");
 
     if (
@@ -178,8 +186,12 @@ export async function createProduct(formData) {
     const uploadedImagePaths = [];
     let uploadedPdfPath = null;
 
+    let currentStep = "Starting product creation";
+
     try {
         // Upload thumbnail
+        currentStep = "Thumbnail upload";
+
         const thumbnail = await uploadProductImage(
             supabase,
             formData.get("thumbnail"),
@@ -191,6 +203,8 @@ export async function createProduct(formData) {
         }
 
         // Upload cover image
+        currentStep = "Cover image upload";
+
         const coverImage = await uploadProductImage(
             supabase,
             formData.get("cover_image"),
@@ -202,6 +216,8 @@ export async function createProduct(formData) {
         }
 
         // Upload gallery images
+        currentStep = "Gallery images upload";
+
         const galleryFiles = formData
             .getAll("gallery_images")
             .filter((file) => file instanceof File && file.size > 0);
@@ -226,6 +242,8 @@ export async function createProduct(formData) {
         }
 
         // Upload private PDF
+        currentStep = "PDF upload";
+
         uploadedPdfPath = await uploadProductPdf(
             supabase,
             formData.get("product_pdf"),
@@ -233,6 +251,8 @@ export async function createProduct(formData) {
         );
 
         // Read features
+        currentStep = "Reading product features";
+
         const features = formData
             .getAll("feature")
             .map((feature) => feature.toString().trim())
@@ -250,38 +270,71 @@ export async function createProduct(formData) {
             .filter((faq) => faq.question && faq.answer);
 
         // Save product
-        const { error } = await supabase
+        currentStep = "Products table insert";
+
+        const productData = {
+            ...product,
+            thumbnail_url: thumbnail?.url || null,
+            cover_image_url: coverImage?.url || null,
+            gallery,
+            features,
+            faqs,
+            storage_path: uploadedPdfPath,
+        };
+
+        console.log("PRODUCT INSERT DATA:", {
+            ...productData,
+            storage_path: uploadedPdfPath ? "[PDF PATH PRESENT]" : null,
+        });
+
+        const { data: insertedProduct, error } = await supabase
             .from("products")
-            .insert({
-                ...product,
-                thumbnail_url: thumbnail?.url || null,
-                cover_image_url: coverImage?.url || null,
-                gallery,
-                features,
-                faqs,
-                storage_path: uploadedPdfPath,
-            });
+            .insert(productData)
+            .select("id, title, slug")
+            .single();
 
         if (error) {
+            console.error("PRODUCT INSERT ERROR:", {
+                message: error.message,
+                code: error.code,
+                details: error.details,
+                hint: error.hint,
+            });
+
             throw new Error(error.message);
         }
 
+        console.log("PRODUCT CREATED SUCCESSFULLY:", insertedProduct);
+
     } catch (error) {
+        console.error("FAILED AT:", currentStep);
+        console.error("ACTUAL ERROR:", error);
+
         // Clean up uploaded images
         if (uploadedImagePaths.length > 0) {
-            await supabase.storage
+            const { error: imageCleanupError } = await supabase.storage
                 .from(IMAGE_BUCKET)
                 .remove(uploadedImagePaths);
+
+            if (imageCleanupError) {
+                console.error("IMAGE CLEANUP ERROR:", imageCleanupError);
+            }
         }
 
         // Clean up uploaded PDF
         if (uploadedPdfPath) {
-            await supabase.storage
+            const { error: pdfCleanupError } = await supabase.storage
                 .from(PDF_BUCKET)
                 .remove([uploadedPdfPath]);
+
+            if (pdfCleanupError) {
+                console.error("PDF CLEANUP ERROR:", pdfCleanupError);
+            }
         }
 
-        throw new Error(error.message || "Unable to create product.");
+        throw new Error(
+            `${currentStep} failed: ${error.message || "Unable to create product."}`
+        );
     }
 
     revalidatePath("/admin");
