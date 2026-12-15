@@ -49,12 +49,12 @@ export default function ProductPreview({ product }) {
                         return (
                             <div
                                 key={image.path || imageUrl || index}
-                                className="bg-[#EEE8DF] p-5 aspect-[4/5] flex items-center justify-center"
+                                className="bg-[#EEE8DF] p-1 aspect-[4/5] flex items-center justify-center"
                             >
                                 <img
                                     src={imageUrl}
                                     alt={`${product.title} preview ${index + 1}`}
-                                    className="w-full h-full object-contain"
+                                    className="w-full h-full"
                                 />
                             </div>
                         );

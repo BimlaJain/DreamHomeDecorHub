@@ -53,13 +53,13 @@ export default function ProductHero({ product }) {
                 </div>
 
                 <div className="flex justify-center md:justify-end">
-                    <div className="w-full max-w-[520px] aspect-[4/3] bg-[#E9E2D8] p-5 md:p-8 flex items-center justify-center">
+                    <div className="w-full  bg-[#E9E2D8] p-1 flex items-center justify-center">
 
                         {heroImage ? (
                             <img
                                 src={heroImage}
                                 alt={product.title}
-                                className="w-full h-full object-contain"
+                                className="w-full h-full "
                             />
                         ) : (
                             <p className="text-sm text-[#8A7968]">
