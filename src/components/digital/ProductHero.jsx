@@ -11,19 +11,19 @@ export default function ProductHero({ product }) {
 
                 <div className="max-w-lg">
 
-                    <p className="uppercase tracking-[0.3em] text-[10px] mb-8 text-[#8A7968]">
+                    <p className="uppercase tracking-[0.3em] text-[16px] mb-8 text-[#8A7968]">
                         {product.category}
                     </p>
 
-                    <h1 className="font-serif text-5xl md:text-6xl leading-[1.08] mb-5">
+                    <h1 className="font-serif text-4xl md:text-5xl  mb-5">
                         {product.title}
                     </h1>
 
-                    <p className="font-serif italic text-3xl text-[#88796C] mb-7">
+                    <p className="font-serif italic text-2xl text-[#88796C] mb-7">
                         {product.subtitle}
                     </p>
 
-                    <p className="text-sm leading-8 text-[#756D64] mb-8">
+                    <p className="text-sm leading-6 text-[#756D64] mb-8">
                         {product.description}
                     </p>
 
